@@ -1,6 +1,7 @@
 import Markdown from "react-markdown"
 import { Col, Container, Image, Row } from "react-bootstrap";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import rehypeRaw from "rehype-raw";
@@ -142,7 +143,25 @@ export default function Blog(props) {
     const [mdData, setMdData] = useState(null);
     const [loading, setLoading] = useState(null);
     const [error, setError] = useState(null);
+    const [lightbox, setLightbox] = useState(null);
     var className;
+
+    useEffect(() => {
+        if (!lightbox) return;
+
+        const onKeyDown = (event) => {
+            if (event.key === "Escape") setLightbox(null);
+        };
+        const previousOverflow = document.body.style.overflow;
+
+        document.addEventListener("keydown", onKeyDown);
+        document.body.style.overflow = "hidden";
+
+        return () => {
+            document.removeEventListener("keydown", onKeyDown);
+            document.body.style.overflow = previousOverflow;
+        };
+    }, [lightbox]);
 
     switch(props.contentType){
         case "swe": 
@@ -177,7 +196,15 @@ export default function Blog(props) {
             return (
               <span style={{ display: 'flex', justifyContent: 'center', margin: '1.5em 0' }}>
                 <span style={{ display: 'inline-flex', borderRadius: '6px', overflow: 'hidden', border: '1px solid #333', boxShadow: '0 2px 8px rgba(0,0,0,0.4)', background: '#1e1e1e', padding: '8px' }}>
-                  <Image fluid loading="lazy" src={props.src} alt={props.alt || ''} style={{ borderRadius: '4px', display: 'block' }} />
+                  <button
+                    type="button"
+                    onClick={() => setLightbox({ src: props.src, alt: props.alt || '' })}
+                    title="Click to enlarge — press Esc to close"
+                    aria-label={`Enlarge image: ${props.alt || 'blog image'}`}
+                    style={{ display: 'block', padding: 0, margin: 0, border: 0, background: 'transparent', cursor: 'zoom-in', lineHeight: 0 }}
+                  >
+                    <Image fluid loading="lazy" src={props.src} alt={props.alt || ''} style={{ borderRadius: '4px', display: 'block' }} />
+                  </button>
                 </span>
               </span>
             );
@@ -203,22 +230,60 @@ export default function Blog(props) {
     if (loading) return <p>Loading...</p>;
     if (error) return <p>Error: {error.message}</p>;
 
-    return <Container className={className} fluid>
-        <Row>
-            {props.publishDate?<Col><b>{window.findProp("labels.publishedOn")}</b>{props.publishDate}</Col>:<></>}
-            {props.lastUpdated?<Col><b>{window.findProp("labels.lastUpdated")}</b>{props.lastUpdated}</Col>:<></>}
-        </Row>
-        <br />
-        <Row>
-            <Col>
-                <Markdown
-                    remarkPlugins={[remarkGfm, remarkBreaks, remarkMath]}
-                    components={components}
-                    rehypePlugins={[rehypeRaw, rehypeKatex]}
-                >
-                    {mdData}
-                </Markdown>
-            </Col>
-        </Row>
-    </Container>
+    const portalTarget = typeof document !== "undefined" ? document.body : null;
+    const lightboxView = lightbox && portalTarget ? createPortal(
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Image viewer"
+            onClick={() => setLightbox(null)}
+            style={{ position: 'fixed', inset: 0, zIndex: 10000, background: 'rgba(3, 5, 9, 0.93)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px', cursor: 'zoom-out' }}
+        >
+            <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                aria-label="Close image"
+                style={{ position: 'absolute', top: 18, right: 24, width: '42px', height: '42px', borderRadius: '50%', border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.08)', color: '#e2e8f0', fontSize: '26px', lineHeight: '38px', cursor: 'pointer' }}
+            >
+                &times;
+            </button>
+            <img
+                src={lightbox.src}
+                alt={lightbox.alt}
+                onClick={(event) => event.stopPropagation()}
+                style={{ maxWidth: '100%', maxHeight: 'calc(100vh - 120px)', objectFit: 'contain', borderRadius: '6px', boxShadow: '0 12px 60px rgba(0,0,0,0.75)', cursor: 'default' }}
+            />
+            {lightbox.alt ? (
+                <div style={{ marginTop: '14px', color: '#cbd5e1', fontSize: '14px', textAlign: 'center', maxWidth: '90vw' }}>
+                    {lightbox.alt}
+                </div>
+            ) : null}
+            <div style={{ position: 'absolute', bottom: 16, color: '#8892b0', fontSize: '12px' }}>
+                Press Esc to close
+            </div>
+        </div>,
+        portalTarget
+    ) : null;
+
+    return <>
+        <Container className={className} fluid>
+            <Row>
+                {props.publishDate?<Col><b>{window.findProp("labels.publishedOn")}</b>{props.publishDate}</Col>:<></>}
+                {props.lastUpdated?<Col><b>{window.findProp("labels.lastUpdated")}</b>{props.lastUpdated}</Col>:<></>}
+            </Row>
+            <br />
+            <Row>
+                <Col>
+                    <Markdown
+                        remarkPlugins={[remarkGfm, remarkBreaks, remarkMath]}
+                        components={components}
+                        rehypePlugins={[rehypeRaw, rehypeKatex]}
+                    >
+                        {mdData}
+                    </Markdown>
+                </Col>
+            </Row>
+        </Container>
+        {lightboxView}
+    </>;
 }
