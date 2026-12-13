@@ -199,7 +199,7 @@ export const parseShorthandText = shorthandText => {
             const rawTokens =
                 measureContent.match(/\[[^\]]+\][^\s]*|[^\s|]+/g) || [];
             const notes = [];
-            let totalBeats = 0;
+            const beatsByVoice = {};
 
             for (const token of rawTokens) {
                 if (token.startsWith("[") && !token.includes("]")) {
@@ -244,17 +244,21 @@ export const parseShorthandText = shorthandText => {
                 }
 
                 notes.push(note);
-                totalBeats += note.duration;
+                const voice = note.voice || 1;
+                beatsByVoice[voice] =
+                    (beatsByVoice[voice] || 0) + note.duration;
             }
 
             if (notes.length > 0) {
                 const expectedBeats = getExpectedBeats(
                     currentScore.timeSignature
                 );
-                if (Math.abs(totalBeats - expectedBeats) > 0.01) {
-                    errors.push(
-                        `Measure ${measureNumber}: expected ${expectedBeats} beat(s) but got ${totalBeats}. Check your durations.`
-                    );
+                for (const [voice, totalBeats] of Object.entries(beatsByVoice)) {
+                    if (Math.abs(totalBeats - expectedBeats) > 0.01) {
+                        errors.push(
+                            `Measure ${measureNumber}: voice ${voice} expected ${expectedBeats} beat(s) but got ${totalBeats}. Check your durations.`
+                        );
+                    }
                 }
             }
 
